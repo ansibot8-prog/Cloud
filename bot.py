@@ -1,45 +1,45 @@
 import os
-import requests
 from telegram import Update
 from telegram.ext import ApplicationBuilder, ContextTypes, CommandHandler
-
-# Solución rápida para el error SSL en algunos servidores
-requests.packages.urllib3.disable_warnings()
+from curl_cffi import requests as cffi_requests
 
 TOKEN = "9201473575:AAGFhaKwVPa3GyFkNloJIqmsmcC_3VYpgHE" 
+
+# Cabeceras que imitan a un navegador Chrome moderno para engañar a Netflix
+HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+    "Accept": "application/json",
+    "Accept-Language": "en-US,en;q=0.9",
+    "Connection": "keep-alive"
+}
 
 async def start(update: Update, context: ContextTypes):
     await update.message.reply_text(
         "👋 Hola! Soy tu activador de Netflix.\n"
-        "Para obtener el código para tu TV LG, envía:\n"
-        "/activar [TU_COOKIE_COMPLETA]"
+        "Envíame tu cookie con: /activar [TU_COOKIE_COMPLETA]"
     )
 
 async def activar_tv(update: Update, context: ContextTypes):
     args = context.args
     
     if not args:
-        await update.message.reply_text(
-            "⚠️ Faltan datos. Usa así: /activar ncl=xxxx;ud=yyyy..."
-        )
+        await update.message.reply_text("⚠️ Faltan datos. Usa: /activar ncl=xxxx;ud=yyyy...")
         return
 
-    cookie = " ".join(args)
+    # Unir los argumentos para formar la cookie completa
+    cookie_str = " ".join(args)
     
-    headers = {
-        "User-Agent": "Mozilla/5.0 (Linux; Android 13; SM-X200) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/118.0.0.0 Mobile Safari/537.36",
-        "Cookie": cookie,
-        "Content-Type": "application/json",
-        "Accept": "application/json"
-    }
+    # Headers combinados
+    headers = HEADERS.copy()
+    headers["Cookie"] = cookie_str
 
     try:
-        # Petición a la API con verify=False para saltarse el error de certificado
-        response = requests.post(
+        # Usamos curl_cffi para emular TLS fingerprint de Chrome
+        response = cffi_requests.post(
             "https://api.netflix.com/users/me/devices", 
             headers=headers,
             timeout=10,
-            verify=False 
+            impersonate="chrome120" # Esto hace que parezcas Chrome real
         )
         
         if response.status_code == 200:
@@ -47,6 +47,7 @@ async def activar_tv(update: Update, context: ContextTypes):
             
             user_code = None
             
+            # Intentamos encontrar el código en las diferentes estructuras posibles
             if 'devices' in data and len(data['devices']) > 0:
                 device_info = data['devices'][0]
                 user_code = device_info.get('userCode') or device_info.get('activationCode')
@@ -62,31 +63,20 @@ async def activar_tv(update: Update, context: ContextTypes):
                     f"⏳ Tienes 15 minutos."
                 )
             else:
-                await update.message.reply_text(f"❌ La API respondió OK pero no pude leer el código.\nJSON: `{data}`")
+                await update.message.reply_text(f"❌ API OK pero sin código. JSON: `{data}`")
                 
         else:
-            await update.message.reply_text(f"❌ Error de Netflix: {response.status_code}\n{response.text[:200]}")
+            # Si sigue dando error, mostramos el texto exacto para depurar
+            await update.message.reply_text(f"❌ Error: {response.status_code}\n{response.text[:200]}")
 
-    except requests.exceptions.Timeout:
-        await update.message.reply_text("⏳ La petición tardó demasiado.")
     except Exception as e:
-        await update.message.reply_text(f"❌ Error inesperado: {str(e)}")
+        await update.message.reply_text(f"❌ Excepción: {str(e)}")
 
 def main():
-    if not TOKEN:
-        print("⚠️ Advertencia: TOKEN está vacío o es None")
-    else:
-        print(f"✅ Bot iniciado con token: {TOKEN[:10]}...")
-
     app = ApplicationBuilder().token(TOKEN).build()
-    
-    start_handler = CommandHandler("start", start)
-    activar_handler = CommandHandler("activar", activar_tv)
-    
-    app.add_handler(start_handler)
-    app.add_handler(activar_handler)
-    
-    print("Bot corriendo... Esperando comandos...")
+    app.add_handler(CommandHandler("start", start))
+    app.add_handler(CommandHandler("activar", activar_tv))
+    print("Bot corriendo...")
     app.run_polling()
 
 if __name__ == "__main__":
