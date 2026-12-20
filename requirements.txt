@@ -1,2 +1,2 @@
-python-telegram-bot
-requests
+curl-cffi
+telegram-bot-api
