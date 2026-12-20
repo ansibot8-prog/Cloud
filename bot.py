@@ -3,15 +3,15 @@ from telegram import Update
 from telegram.ext import ApplicationBuilder, ContextTypes, CommandHandler
 from curl_cffi import requests as cffi_requests
 
+# Tu token
 TOKEN = "9201473575:AAGFhaKwVPa3GyFkNloJIqmsmcC_3VYpgHE" 
 
-# Cabeceras que imitan a un navegador Chrome moderno para engañar a Netflix
-headers = {
-    "User-Agent": "Mozilla/5.0 (Linux; Android 13; SM-X200) AppleWebKit/537.36",
-    "X-Netflix.Device.Id": "bot-device-id", # ID falso ayuda a veces
-    "Cookie": cookie,
-    "Content-Type": "application/json",
-    "Accept": "application/json"
+# Cabeceras para imitar a Chrome
+HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+    "Accept": "application/json",
+    "Accept-Language": "en-US,en;q=0.9",
+    "Connection": "keep-alive"
 }
 
 async def start(update: Update, context: ContextTypes):
@@ -27,20 +27,18 @@ async def activar_tv(update: Update, context: ContextTypes):
         await update.message.reply_text("⚠️ Faltan datos. Usa: /activar ncl=xxxx;ud=yyyy...")
         return
 
-    # Unir los argumentos para formar la cookie completa
+    # AQUÍ SE CREA LA VARIABLE 'cookie' CORRECTAMENTE
     cookie_str = " ".join(args)
     
-    # Headers combinados
     headers = HEADERS.copy()
     headers["Cookie"] = cookie_str
 
     try:
-        # Usamos curl_cffi para emular TLS fingerprint de Chrome
         response = cffi_requests.post(
             "https://api.netflix.com/users/me/devices", 
             headers=headers,
             timeout=10,
-            impersonate="chrome120" # Esto hace que parezcas Chrome real
+            impersonate="chrome120"
         )
         
         if response.status_code == 200:
@@ -48,7 +46,6 @@ async def activar_tv(update: Update, context: ContextTypes):
             
             user_code = None
             
-            # Intentamos encontrar el código en las diferentes estructuras posibles
             if 'devices' in data and len(data['devices']) > 0:
                 device_info = data['devices'][0]
                 user_code = device_info.get('userCode') or device_info.get('activationCode')
@@ -67,7 +64,6 @@ async def activar_tv(update: Update, context: ContextTypes):
                 await update.message.reply_text(f"❌ API OK pero sin código. JSON: `{data}`")
                 
         else:
-            # Si sigue dando error, mostramos el texto exacto para depurar
             await update.message.reply_text(f"❌ Error: {response.status_code}\n{response.text[:200]}")
 
     except Exception as e:
