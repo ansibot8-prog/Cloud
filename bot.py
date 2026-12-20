@@ -1,3 +1,4 @@
+print(f"DEBUG: Token recibido es: {TOKEN[:10]}...") # Solo muestra los primeros 10 chars
 import os
 import requests
 from telegram import Update
