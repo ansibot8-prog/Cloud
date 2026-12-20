@@ -1,97 +1,79 @@
 import os
-import asyncio
-import random
-import aiohttp
-from aiogram import Bot, Dispatcher, types
-from aiogram.utils import executor
+import requests
+from telegram import Update
+from telegram.ext import ApplicationBuilder, ContextTypes, CommandHandler
 
-# --- CONFIGURACIÓN ---
-BOT_TOKEN = os.getenv('BOT_TOKEN')
-bot = Bot(token=BOT_TOKEN)
-dp = Dispatcher(bot)
+# Token de tu bot (lo sacas de @BotFather)
+TOKEN = os.getenv("BOT_TOKEN")
 
-# Cargar proxies desde el archivo (si existe) o usar una lista por defecto
-def load_proxies():
-    try:
-        with open('proxies.txt', 'r') as f:
-            return [line.strip() for line in f if line.strip()]
-    except FileNotFoundError:
-        return ["http://proxy1.com:80", "http://proxy2.com:80"] # Proxies de ejemplo
-
-PROXY_LIST = load_proxies()
-
-# User-Agents variados para simular tráfico real
-USER_AGENTS = [
-    "Mozilla/5.0 (iPhone; CPU iPhone OS 16_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.5 Mobile/15E148 Safari/604.1",
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/118.0.0.0 Safari/537.36",
-    "Mozilla/5.0 (Linux; Android 13; SM-S901B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/118.0.0.0 Mobile Safari/537.36"
-]
-
-async def get_fresh_proxy():
-    """Selecciona una proxy al azar."""
-    if not PROXY_LIST:
-        return None
-    return random.choice(PROXY_LIST)
-
-def get_random_user_agent():
-    """Elige un navegador aleatorio."""
-    return random.choice(USER_AGENTS)
-
-@dp.message_handler(commands=['start'])
-async def cmd_start(message: types.Message):
-    welcome_text = (
-        "✨ <b>🔓 Ultimate iCloud Unlocker</b> 🔓\n\n"
-        "Sistema antibloqueo activo.\n"
-        "Envía tu IMEI para verificar su estado."
+async def start(update: Update, context: ContextDefaults):
+    await update.message.reply_text(
+        "👋 Hola! Soy tu activador de Netflix.\n"
+        "Para obtener el código para tu TV LG, envía el comando:\n"
+        "/activar [TU_COOKIE]"
     )
-    await message.answer(welcome_text, parse_mode="HTML")
 
-@dp.message_handler(content_types=['text'])
-async def process_request(message: types.Message):
-    imei = message.text.strip()
+async def activar_tv(update: Update, context: ContextDefaults):
+    # Obtenemos la cookie del mensaje. Si no hay argumentos, pedimos ayuda.
+    args = context.args
     
-    # Paso 1: Feedback visual inmediato
-    loading_msg = await message.answer("🔄 Conectando con nodos globales...")
-    
-    # Paso 2: Preparación Antibot
-    proxy_url = await get_fresh_proxy()
-    user_agent = get_random_user_agent()
-    
-    # Simulamos un "pensamiento" humano antes de actuar
-    await asyncio.sleep(random.uniform(1.5, 3.0)) 
+    if not args:
+        await update.message.reply_text(
+            "⚠️ Faltan datos. Usa así: /activar ncl=xxxx;ud=yyyy..."
+        )
+        return
 
+    cookie = " ".join(args) # Unir los argumentos por si hay espacios
     headers = {
-        'User-Agent': user_agent,
-        'Accept': 'application/json',
-        'Connection': 'keep-alive'
+        "User-Agent": "Mozilla/5.0 (Linux; Android 13; SM-X200) AppleWebKit/537.36",
+        "Cookie": cookie,
+        "Content-Type": "application/json"
     }
 
-    # URL de ejemplo (GSX API). Ajusta esto según tu servicio.
-    check_url = f"https://gsqdev.appspot.com/device/checkActivationLock?imei={imei}"
-
     try:
-        async with aiohttp.ClientSession() as session:
-            timeout = aiohttp.ClientTimeout(total=15)
+        # Petición a la API interna de Netflix para crear dispositivo
+        # Usamos la URL estándar para webOS/TV
+        response = requests.post(
+            "https://api.netflix.com/users/me/devices", 
+            headers=headers
+        )
+        
+        if response.status_code == 200:
+            data = response.json()
             
-            async with session.get(check_url, proxy=proxy_url, headers=headers, timeout=timeout) as response:
-                data = await response.json()
+            # Intentamos extraer el código. La estructura puede variar, 
+            # pero usualmente está en 'devices' o como respuesta directa.
+            if 'devices' in data and len(data['devices']) > 0:
+                device_info = data['devices'][0]
+                user_code = device_info.get('userCode', 'No encontrado')
                 
-                status = data.get('result', 'Unknown')
+                await update.message.reply_text(
+                    f"✅ ¡Listo!\n\n"
+                    f"Introduce este código en tu TV LG:\n"
+                    f"🔑 **{user_code}**\n\n"
+                    f"⏳ Tienes 15 minutos."
+                )
+            else:
+                # A veces la API responde diferente, mostramos el raw JSON para debug
+                await update.message.reply_text(f"Error: {data}")
                 
-                if status == '0':
-                    result_text = "✅ <b>Desbloqueado / Limpio</b>"
-                else:
-                    result_text = "🔒 <b>Bloqueado (Bypass disponible)</b>"
-                    
-                final_text = f"📱 IMEI: <code>{imei}</code>\n\n{result_text}\n\n⚡ Estado del servidor: Estable."
-                
-                await loading_msg.edit_text(final_text, parse_mode="HTML")
-                
+        else:
+            await update.message.reply_text(f"❌ Error de Netflix: {response.status_code}\n{response.text}")
+
     except Exception as e:
-        await loading_msg.edit_text("⚠️ Proxy caída. Reintentando con IP fresca...", parse_mode=None)
-        await asyncio.sleep(1)
-        await process_request(message)
+        await update.message.reply_text(f"❌ Error de conexión: {str(e)}")
+
+def main():
+    app = ApplicationBuilder().token(TOKEN).build()
+    
+    start_handler = CommandHandler("start", start)
+    activar_handler = CommandHandler("activar", activar_tv)
+    
+    app.add_handler(start_handler)
+    app.add_handler(activar_handler)
+    
+    print("Bot corriendo...")
+    app.run_polling()
 
 if __name__ == "__main__":
-    print("Bot iniciado. Protecciones antibot activadas.")
-    executor.start_polling(dp, skip_updates=True)
+    main()
