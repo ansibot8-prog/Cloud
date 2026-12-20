@@ -3,13 +3,10 @@ import requests
 from telegram import Update
 from telegram.ext import ApplicationBuilder, ContextTypes, CommandHandler
 
-# 1. CORRECCIÓN CRÍTICA AQUÍ:
-# Si quieres usar la variable de entorno de Render, usa: TOKEN = os.getenv("BOT_TOKEN")
-# Si quieres usar el token directo (como parece que intentabas hacer), ponlo entre comillas simples:
-TOKEN = "9201473575:AAGFhaKwVPa3GyFkNloJIqmsmcC_3VYpgHE" 
+# Solución rápida para el error SSL en algunos servidores
+requests.packages.urllib3.disable_warnings()
 
-# O si prefieres que venga de Render (recomendado para seguridad):
-# TOKEN = os.getenv("BOT_TOKEN", "9201473575:AAGFhaKwVPa3GyFkNloJIqmsmcC_3VYpgHE")
+TOKEN = "9201473575:AAGFhaKwVPa3GyFkNloJIqmsmcC_3VYpgHE" 
 
 async def start(update: Update, context: ContextTypes):
     await update.message.reply_text(
@@ -29,7 +26,6 @@ async def activar_tv(update: Update, context: ContextTypes):
 
     cookie = " ".join(args)
     
-    # Headers actualizados para evitar bloqueos por User-Agent
     headers = {
         "User-Agent": "Mozilla/5.0 (Linux; Android 13; SM-X200) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/118.0.0.0 Mobile Safari/537.36",
         "Cookie": cookie,
@@ -38,25 +34,23 @@ async def activar_tv(update: Update, context: ContextTypes):
     }
 
     try:
-        # Petición a la API
+        # Petición a la API con verify=False para saltarse el error de certificado
         response = requests.post(
             "https://api.netflix.com/users/me/devices", 
             headers=headers,
-            timeout=10 # Tiempo de espera de 10 segundos
+            timeout=10,
+            verify=False 
         )
         
         if response.status_code == 200:
             data = response.json()
             
-            # Lógica más segura para extraer el código
             user_code = None
             
-            # Intento 1: Buscar en 'devices'
             if 'devices' in data and len(data['devices']) > 0:
                 device_info = data['devices'][0]
                 user_code = device_info.get('userCode') or device_info.get('activationCode')
             
-            # Intento 2: Buscar directamente en la raíz (algunas APIs responden así)
             elif 'userCode' in data:
                 user_code = data['userCode']
             
@@ -68,19 +62,17 @@ async def activar_tv(update: Update, context: ContextTypes):
                     f"⏳ Tienes 15 minutos."
                 )
             else:
-                # Debug: Mostrar la respuesta real si falla la extracción
                 await update.message.reply_text(f"❌ La API respondió OK pero no pude leer el código.\nJSON: `{data}`")
                 
         else:
             await update.message.reply_text(f"❌ Error de Netflix: {response.status_code}\n{response.text[:200]}")
 
     except requests.exceptions.Timeout:
-        await update.message.reply_text("⏳ La petición tardó demasiado. Verifica tu conexión.")
+        await update.message.reply_text("⏳ La petición tardó demasiado.")
     except Exception as e:
         await update.message.reply_text(f"❌ Error inesperado: {str(e)}")
 
 def main():
-    # Debug: Verificar que TOKEN no es None
     if not TOKEN:
         print("⚠️ Advertencia: TOKEN está vacío o es None")
     else:
