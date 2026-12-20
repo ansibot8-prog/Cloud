@@ -4,7 +4,7 @@ from telegram import Update
 from telegram.ext import ApplicationBuilder, ContextTypes, CommandHandler
 
 # Token de tu bot (lo sacas de @BotFather)
-TOKEN = os.getenv("BOT_TOKEN")
+TOKEN = os.getenv("9201473575:AAGFhaKwVPa3GyFkNloJIqmsmcC_3VYpgHE")
 
 async def start(update: Update, context: ContextDefaults):
     await update.message.reply_text(
