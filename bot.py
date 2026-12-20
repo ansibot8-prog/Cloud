@@ -6,11 +6,12 @@ from curl_cffi import requests as cffi_requests
 TOKEN = "9201473575:AAGFhaKwVPa3GyFkNloJIqmsmcC_3VYpgHE" 
 
 # Cabeceras que imitan a un navegador Chrome moderno para engañar a Netflix
-HEADERS = {
-    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-    "Accept": "application/json",
-    "Accept-Language": "en-US,en;q=0.9",
-    "Connection": "keep-alive"
+headers = {
+    "User-Agent": "Mozilla/5.0 (Linux; Android 13; SM-X200) AppleWebKit/537.36",
+    "X-Netflix.Device.Id": "bot-device-id", # ID falso ayuda a veces
+    "Cookie": cookie,
+    "Content-Type": "application/json",
+    "Accept": "application/json"
 }
 
 async def start(update: Update, context: ContextTypes):
